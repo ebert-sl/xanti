@@ -1,10 +1,13 @@
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+
 import 'screens/medicamentos_screen.dart';
 import 'screens/diario_screen.dart';
 import 'screens/analise_ia_screen.dart';
 import 'services/notification_service.dart';
+import 'providers/historico_medicamento_provider.dart';
 
 class IndiceNavegacaoNotifier extends Notifier<int> {
   @override
@@ -17,7 +20,8 @@ class IndiceNavegacaoNotifier extends Notifier<int> {
   }
 }
 
-final indiceNavegacaoProvider = NotifierProvider<IndiceNavegacaoNotifier, int>(() {
+final indiceNavegacaoProvider =
+    NotifierProvider<IndiceNavegacaoNotifier, int>(() {
   return IndiceNavegacaoNotifier();
 });
 
@@ -35,25 +39,50 @@ class XantiApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Xanti',
-      theme: ThemeData(primarySwatch: Colors.blue),
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        primarySwatch: Colors.blue,
+      ),
+
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: const [
+        Locale('pt', 'BR'),
+      ],
+      locale: const Locale('pt', 'BR'),
+
       home: const NavegacaoPrincipal(),
     );
   }
 }
 
-class NavegacaoPrincipal extends ConsumerWidget {
+class NavegacaoPrincipal extends ConsumerStatefulWidget {
   const NavegacaoPrincipal({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final indiceAtual = ref.watch(indiceNavegacaoProvider);
+  ConsumerState<NavegacaoPrincipal> createState() => _NavegacaoPrincipalState();
+}
 
+class _NavegacaoPrincipalState extends ConsumerState<NavegacaoPrincipal> {
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      ref.read(historicoProvider.notifier).carregarHistorico();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final indiceAtual = ref.watch(indiceNavegacaoProvider);
     final telas = const [
       MedicamentosScreen(),
       DiarioScreen(),
       AnaliseIAScreen(),
     ];
-
     return Scaffold(
       body: telas[indiceAtual],
       bottomNavigationBar: BottomNavigationBar(

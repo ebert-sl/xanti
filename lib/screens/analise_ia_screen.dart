@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import '../providers/diario_provider.dart';
+import '../providers/historico_ia_provider.dart';
 import '../services/ia_service.dart';
 
 class AnaliseIAScreen extends ConsumerStatefulWidget {
@@ -13,31 +14,67 @@ class AnaliseIAScreen extends ConsumerStatefulWidget {
 
 class _AnaliseIAScreenState extends ConsumerState<AnaliseIAScreen> {
   final IaService _iaService = IaService();
-  String? _resultadoAnalise;
   bool _isLoading = false;
 
   Future<void> _gerarAnalise() async {
     setState(() {
       _isLoading = true;
-      _resultadoAnalise = null;
     });
 
     try {
+      await ref.read(diarioProvider.notifier).carregarRegistros();
       final todosRegistros = ref.read(diarioProvider);
-      final ultimosRegistros = todosRegistros.take(5).toList();
 
-      final resultado = await _iaService.analisarDiario(ultimosRegistros);
+      if (todosRegistros.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Não há registros no seu diário para analisar.'),
+            ),
+          );
+        }
+        return;
+      }
 
-      if (mounted) {
-        setState(() {
-          _resultadoAnalise = resultado;
-        });
+      final ultimoRegistro = todosRegistros.first;
+      final historico = ref.read(historicoIaProvider);
+
+      final jaFoiAnalisado = historico.any((h) =>
+          h.diarioId == ultimoRegistro.id &&
+          h.textoDiarioBase == ultimoRegistro.anotacao);
+
+      if (jaFoiAnalisado) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Este registro do diário já foi analisado pela IA. Escreva uma nova anotação ou altere a atual para gerar uma nova análise.',
+              ),
+              backgroundColor: Colors.orange,
+              duration: Duration(seconds: 4),
+            ),
+          );
+        }
+        return;
+      }
+
+      final resultado = await _iaService.analisarDiario(ultimoRegistro);
+
+      if (ultimoRegistro.id != null) {
+        await ref.read(historicoIaProvider.notifier).salvarAnalise(
+              diarioId: ultimoRegistro.id!,
+              textoDiarioBase: ultimoRegistro.anotacao,
+              respostaIa: resultado,
+            );
       }
     } catch (e) {
       if (mounted) {
-        setState(() {
-          _resultadoAnalise = "Ocorreu um erro ao gerar a análise.\nErro: $e";
-        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Ocorreu um erro ao gerar a análise: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
       }
     } finally {
       if (mounted) {
@@ -50,41 +87,40 @@ class _AnaliseIAScreenState extends ConsumerState<AnaliseIAScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final historicoIa = ref.watch(historicoIaProvider);
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Conselheiro Virtual (IA)'),
-        elevation: 0,
+        centerTitle: true,
       ),
-      // Adicionado um fundo ligeiramente cinza para destacar o cartão branco da resposta
-      backgroundColor: Colors.grey.shade50,
       body: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'Gere reflexões éticas baseadas nos seus últimos dias.',
-              style: TextStyle(fontSize: 16, color: Colors.black87),
+              'Gere reflexões baseadas no seu último registro.',
+              style: TextStyle(fontSize: 15, color: Colors.black87),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 16),
-            
-            // Aviso de privacidade
+            const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.blue.withValues(alpha: 0.08),
+                color: Colors.blue.shade50,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.blue.withValues(alpha: 0.2)),
+                border: Border.all(color: Colors.blue.shade100),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.privacy_tip_outlined, color: Colors.blue.shade700, size: 22),
+                  Icon(Icons.shield_outlined,
+                      color: Colors.blue.shade700, size: 22),
                   const SizedBox(width: 12),
                   const Expanded(
                     child: Text(
-                      'Os textos dos últimos dias serão enviados anonimamente para os servidores do Google/IA para gerar a análise, mas não serão salvos por eles.',
+                      'O texto do seu último registro será enviado anonimamente para os servidores do Google/IA para gerar a análise, mas não será salvo por eles.',
                       style: TextStyle(
                         fontSize: 13,
                         color: Colors.black87,
@@ -95,76 +131,112 @@ class _AnaliseIAScreenState extends ConsumerState<AnaliseIAScreen> {
                 ],
               ),
             ),
-            
-            const SizedBox(height: 20),
-            
+            const SizedBox(height: 16),
             ElevatedButton.icon(
               icon: const Icon(Icons.auto_awesome),
               label: const Text(
-                'Gerar Análise dos Últimos Dias',
+                'Analisar Último Registro',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
               style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 16),
+                backgroundColor: Colors.blue,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
               onPressed: _isLoading ? null : _gerarAnalise,
             ),
-            
-            const SizedBox(height: 24),
-            
-            // Caixa de texto da IA aprimorada
+            const SizedBox(height: 16),
+            const Text(
+              'Histórico de Análises',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.black87,
+              ),
+            ),
+            const SizedBox(height: 8),
             Expanded(
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator())
-                  : _resultadoAnalise == null
+                  : historicoIa.isEmpty
                       ? const Center(
                           child: Text(
-                            'Toque no botão acima para receber\nseus conselhos de bem-estar.',
-                            style: TextStyle(fontSize: 15, color: Colors.black54, height: 1.5),
+                            'Nenhuma análise gerada ainda.\nToque no botão acima para começar.',
+                            style: TextStyle(fontSize: 14, color: Colors.black54),
                             textAlign: TextAlign.center,
                           ),
                         )
-                      : Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(20),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.04),
-                                spreadRadius: 2,
-                                blurRadius: 10,
-                                offset: const Offset(0, 4),
+                      : ListView.builder(
+                          itemCount: historicoIa.length,
+                          itemBuilder: (context, index) {
+                            final item = historicoIa[index];
+                            final dataFormatada = item.dataAnalise
+                                .split('-')
+                                .reversed
+                                .join('/');
+
+                            return Card(
+                              margin: const EdgeInsets.only(bottom: 12),
+                              elevation: 2,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                side: BorderSide(color: Colors.grey.shade300),
                               ),
-                            ],
-                            border: Border.all(color: Colors.grey.shade100),
-                          ),
-                          child: SingleChildScrollView(
-                            physics: const BouncingScrollPhysics(),
-                            child: MarkdownBody(
-                              data: _resultadoAnalise!,
-                              styleSheet: MarkdownStyleSheet(
-                                p: const TextStyle(fontSize: 15, height: 1.6, color: Colors.black87),
-                                h1: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.blue),
-                                h2: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.blueAccent),
-                                h3: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.black87),
-                                listBullet: const TextStyle(fontSize: 16, color: Colors.blue),
-                                blockquote: TextStyle(
-                                  fontSize: 15, 
-                                  fontStyle: FontStyle.italic, 
-                                  color: Colors.grey.shade700,
+                              color: Colors.white,
+                              child: ExpansionTile(
+                                leading: const Icon(Icons.psychology,
+                                    color: Colors.blue, size: 32),
+                                title: Text(
+                                  'Análise em $dataFormatada',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15,
+                                  ),
                                 ),
-                                blockquoteDecoration: BoxDecoration(
-                                  border: Border(left: BorderSide(color: Colors.blue.shade200, width: 4)),
-                                  color: Colors.blue.withValues(alpha: 0.03),
+                                subtitle: Text(
+                                  'Baseado no registro: "${item.textoDiarioBase}"',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 13),
                                 ),
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.all(16.0),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const Divider(),
+                                        MarkdownBody(
+                                          data: item.respostaIa,
+                                          styleSheet: MarkdownStyleSheet(
+                                            p: const TextStyle(
+                                                fontSize: 14,
+                                                height: 1.5,
+                                                color: Colors.black87),
+                                            h1: const TextStyle(
+                                                fontSize: 18,
+                                                fontWeight: FontWeight.bold,
+                                                color: Colors.blue),
+                                            h2: const TextStyle(
+                                                fontSize: 16,
+                                                fontWeight: FontWeight.w700,
+                                                color: Colors.blue),
+                                            listBullet: const TextStyle(
+                                                fontSize: 14,
+                                                color: Colors.blue),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
-                          ),
+                            );
+                          },
                         ),
             ),
           ],
