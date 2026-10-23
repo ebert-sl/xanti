@@ -25,7 +25,10 @@ class IaService {
     final prompt = 'Aqui está meu último registro do diário. Por favor, analise e me dê dicas para o meu próximo dia:\n\n$textoDiario';
 
     final modelosDisponiveis = [
+      'gemini-flash-latest',
+      'gemini-flash-lite-latest',
       'gemini-3.8-flash',
+      'gemini-3.6-flash',
       'gemini-3.5-flash-lite'
     ];
 

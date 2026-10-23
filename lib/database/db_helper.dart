@@ -147,4 +147,9 @@ class DatabaseHelper {
     final db = await database;
     return db.query('historico_ia', orderBy: 'id DESC');
   }
+
+  Future<int> deletarHistoricoIa(int id) async {
+    final db = await database;
+    return await db.delete('historico_ia', where: 'id = ?', whereArgs: [id]);
+  }
 }

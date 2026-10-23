@@ -41,14 +41,15 @@ class _AnaliseIAScreenState extends ConsumerState<AnaliseIAScreen> {
 
       final jaFoiAnalisado = historico.any((h) =>
           h.diarioId == ultimoRegistro.id &&
-          h.textoDiarioBase == ultimoRegistro.anotacao);
+          h.textoDiarioBase == ultimoRegistro.anotacao &&
+          !h.respostaIa.contains("Não foi possível conectar"));
 
       if (jaFoiAnalisado) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text(
-                'Este registro do diário já foi analisado pela IA. Escreva uma nova anotação ou altere a atual para gerar uma nova análise.',
+                'Este registro do diário já possui uma análise salva. Se desejar refazer, exclua a análise atual abaixo.',
               ),
               backgroundColor: Colors.orange,
               duration: Duration(seconds: 4),
@@ -70,9 +71,11 @@ class _AnaliseIAScreenState extends ConsumerState<AnaliseIAScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Ocorreu um erro ao gerar a análise: $e'),
+          const SnackBar(
+            content: Text(
+                'Sem conexão com a internet ou erro no servidor. Verifique sua rede e tente novamente.'),
             backgroundColor: Colors.red,
+            duration: Duration(seconds: 4),
           ),
         );
       }
@@ -165,7 +168,8 @@ class _AnaliseIAScreenState extends ConsumerState<AnaliseIAScreen> {
                       ? const Center(
                           child: Text(
                             'Nenhuma análise gerada ainda.\nToque no botão acima para começar.',
-                            style: TextStyle(fontSize: 14, color: Colors.black54),
+                            style:
+                                TextStyle(fontSize: 14, color: Colors.black54),
                             textAlign: TextAlign.center,
                           ),
                         )
@@ -209,6 +213,63 @@ class _AnaliseIAScreenState extends ConsumerState<AnaliseIAScreen> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
+                                        Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            const Text(
+                                              'Resposta do Conselheiro:',
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                                color: Colors.black54,
+                                              ),
+                                            ),
+                                            IconButton(
+                                              icon: const Icon(Icons.delete,
+                                                  color: Colors.red),
+                                              tooltip: 'Excluir Análise',
+                                              onPressed: () async {
+                                                final confirmar =
+                                                    await showDialog<bool>(
+                                                  context: context,
+                                                  builder: (ctx) => AlertDialog(
+                                                    title: const Text(
+                                                        'Excluir Análise'),
+                                                    content: const Text(
+                                                        'Deseja realmente remover esta resposta do histórico?'),
+                                                    actions: [
+                                                      TextButton(
+                                                        onPressed: () =>
+                                                            Navigator.pop(
+                                                                ctx, false),
+                                                        child: const Text(
+                                                            'Cancelar'),
+                                                      ),
+                                                      TextButton(
+                                                        onPressed: () =>
+                                                            Navigator.pop(
+                                                                ctx, true),
+                                                        child: const Text(
+                                                            'Excluir',
+                                                            style: TextStyle(
+                                                                color: Colors
+                                                                    .red)),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                );
+
+                                                if (confirmar == true &&
+                                                    item.id != null) {
+                                                  await ref
+                                                      .read(historicoIaProvider
+                                                          .notifier)
+                                                      .deletarAnalise(item.id!);
+                                                }
+                                              },
+                                            ),
+                                          ],
+                                        ),
                                         const Divider(),
                                         MarkdownBody(
                                           data: item.respostaIa,

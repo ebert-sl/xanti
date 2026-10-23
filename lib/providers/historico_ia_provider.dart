@@ -55,6 +55,11 @@ class HistoricoIaNotifier extends Notifier<List<ItemHistoricoIa>> {
     );
     await carregarHistorico();
   }
+
+  Future<void> deletarAnalise(int id) async {
+    await _dbHelper.deletarHistoricoIa(id);
+    await carregarHistorico();
+  }
 }
 
 final historicoIaProvider =
